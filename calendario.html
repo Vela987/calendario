@@ -1,0 +1,365 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Calendario de Turnos de Trabajo</title>
+    <style>
+        /* --- Estilos Generales --- */
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, 'Open Sans', 'Helvetica Neue', sans-serif;
+            background-color: #f0f2f5;
+            color: #333;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            margin: 0;
+            padding: 20px;
+            box-sizing: border-box;
+        }
+
+        /* --- Contenedor Principal del Calendario --- */
+        .calendar-container {
+            width: 100%;
+            max-width: 1200px;
+            background-color: #ffffff;
+            border-radius: 12px;
+            box-shadow: 0 8px 24px rgba(0, 0, 0, 0.1);
+            overflow: hidden;
+        }
+
+        /* --- Encabezado con Navegación --- */
+        .calendar-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 20px 25px;
+            background-color: #007bff;
+            color: #ffffff;
+        }
+
+        .calendar-header h2 {
+            margin: 0;
+            font-size: 1.5em;
+            text-transform: capitalize;
+        }
+
+        .calendar-header button {
+            background-color: transparent;
+            border: 2px solid #ffffff;
+            color: #ffffff;
+            padding: 8px 16px;
+            border-radius: 6px;
+            cursor: pointer;
+            font-weight: bold;
+            transition: background-color 0.2s, color 0.2s;
+        }
+
+        .calendar-header button:hover {
+            background-color: #ffffff;
+            color: #007bff;
+        }
+        
+        #refresh-assignments {
+            background-color: #28a745;
+            border-color: #28a745;
+        }
+        
+        #refresh-assignments:hover {
+            background-color: #ffffff;
+            color: #28a745;
+            border-color: #28a745;
+        }
+
+        /* --- Cuadrícula del Calendario --- */
+        .calendar-grid {
+            display: grid;
+            grid-template-columns: repeat(7, 1fr);
+            border-top: 1px solid #e0e0e0;
+        }
+
+        /* --- Nombres de los Días de la Semana --- */
+        .day-name {
+            font-weight: bold;
+            text-align: center;
+            padding: 15px 0;
+            background-color: #f8f9fa;
+            border-bottom: 1px solid #e0e0e0;
+            color: #555;
+        }
+
+        /* --- Celda de cada Día --- */
+        .day-cell {
+            min-height: 150px;
+            border-right: 1px solid #e0e0e0;
+            border-bottom: 1px solid #e0e0e0;
+            padding: 8px;
+            position: relative;
+            transition: background-color 0.2s;
+        }
+
+        /* Quitar borde derecho de la última columna */
+        .day-cell:nth-child(7n) {
+            border-right: none;
+        }
+        
+        .day-cell.other-month {
+            background-color: #f8f9fa;
+            color: #ccc;
+        }
+
+        .day-cell .day-number {
+            font-size: 1em;
+            font-weight: bold;
+            margin-bottom: 5px;
+        }
+
+        /* Estilo para el día actual */
+        .day-cell.today .day-number {
+            background-color: #007bff;
+            color: #ffffff;
+            border-radius: 50%;
+            width: 28px;
+            height: 28px;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+        }
+        
+        /* --- Asignaciones de Turnos --- */
+        .day-cell.has-shifts {
+             background-color: #e8f4ff;
+        }
+        
+        .day-cell.is-free {
+            background-color: #fdfdfd;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+        }
+
+        .is-free .free-text {
+            color: #aaa;
+            font-weight: 500;
+        }
+        
+        .assignments-list {
+            list-style: none;
+            padding: 0;
+            margin: 0;
+            font-size: 0.85em;
+        }
+        
+        .assignments-list li {
+            background-color: #ffffff;
+            padding: 4px 6px;
+            border-radius: 4px;
+            margin-bottom: 4px;
+            box-shadow: 0 1px 2px rgba(0,0,0,0.05);
+            display: flex;
+            justify-content: space-between;
+        }
+        
+        .assignments-list .role {
+            font-weight: 600;
+            color: #0056b3;
+        }
+        
+        .assignments-list .person {
+            color: #495057;
+        }
+    </style>
+</head>
+<body>
+
+    <div class="calendar-container">
+        <div class="calendar-header">
+            <button id="prev-month">Mes Anterior</button>
+            <h2 id="month-year"></h2>
+            <button id="next-month">Siguiente Mes</button>
+            <button id="refresh-assignments">Refrescar Asignación</button>
+        </div>
+        <div class="calendar-grid day-names">
+            <div class="day-name">Domingo</div>
+            <div class="day-name">Lunes</div>
+            <div class="day-name">Martes</div>
+            <div class="day-name">Miércoles</div>
+            <div class="day-name">Jueves</div>
+            <div class="day-name">Viernes</div>
+            <div class="day-name">Sábado</div>
+        </div>
+        <div class="calendar-grid" id="calendar-body">
+            </div>
+    </div>
+
+    <script>
+        document.addEventListener('DOMContentLoaded', function() {
+            // --- CONFIGURACIÓN INICIAL ---
+            const people = Array.from({ length: 11 }, (_, i) => `Persona ${i + 1}`);
+            const calendarBody = document.getElementById('calendar-body');
+            const monthYearDisplay = document.getElementById('month-year');
+            const prevMonthBtn = document.getElementById('prev-month');
+            const nextMonthBtn = document.getElementById('next-month');
+            const refreshBtn = document.getElementById('refresh-assignments');
+
+            let currentDate = new Date();
+            let currentAssignments = {};
+
+            // --- FUNCIONES PRINCIPALES ---
+
+            /**
+             * Genera y muestra el calendario para el mes y año dados.
+             */
+            function renderCalendar() {
+                // Limpiar el calendario anterior
+                calendarBody.innerHTML = '';
+                
+                const year = currentDate.getFullYear();
+                const month = currentDate.getMonth();
+
+                // Generar asignaciones para el mes actual
+                currentAssignments = generateAssignmentsForMonth(year, month);
+                
+                // Actualizar el título con el mes y año
+                monthYearDisplay.textContent = new Date(year, month).toLocaleString('es-ES', {
+                    month: 'long',
+                    year: 'numeric'
+                });
+
+                const firstDayOfMonth = new Date(year, month, 1).getDay();
+                const daysInMonth = new Date(year, month + 1, 0).getDate();
+
+                // 1. Crear celdas vacías para los días del mes anterior
+                for (let i = 0; i < firstDayOfMonth; i++) {
+                    const emptyCell = document.createElement('div');
+                    emptyCell.classList.add('day-cell', 'other-month');
+                    calendarBody.appendChild(emptyCell);
+                }
+
+                // 2. Crear celdas para cada día del mes actual
+                for (let day = 1; day <= daysInMonth; day++) {
+                    const cell = document.createElement('div');
+                    cell.classList.add('day-cell');
+                    
+                    const dayDate = new Date(year, month, day);
+                    const dayOfWeek = dayDate.getDay();
+
+                    // Marcar el día de hoy
+                    if (isToday(dayDate)) {
+                        cell.classList.add('today');
+                    }
+                    
+                    // Número del día
+                    const dayNumber = document.createElement('div');
+                    dayNumber.classList.add('day-number');
+                    dayNumber.textContent = day;
+                    cell.appendChild(dayNumber);
+
+                    // Verificar si el día tiene turnos
+                    if (currentAssignments[day]) {
+                        cell.classList.add('has-shifts');
+                        const assignmentsList = document.createElement('ul');
+                        assignmentsList.classList.add('assignments-list');
+                        
+                        currentAssignments[day].forEach(assignment => {
+                            const listItem = document.createElement('li');
+                            listItem.innerHTML = `<span class="role">${assignment.role}:</span> <span class="person">${assignment.person}</span>`;
+                            assignmentsList.appendChild(listItem);
+                        });
+                        cell.appendChild(assignmentsList);
+
+                    // Verificar si es un día libre (miércoles, jueves, viernes)
+                    } else if ([3, 4, 5].includes(dayOfWeek)) {
+                        cell.classList.add('is-free');
+                        const freeText = document.createElement('div');
+                        freeText.classList.add('free-text');
+                        freeText.textContent = 'Libre';
+                        cell.appendChild(freeText);
+                    }
+                    
+                    calendarBody.appendChild(cell);
+                }
+            }
+            
+            /**
+             * Crea la distribución de turnos para un mes y año específicos.
+             * @param {number} year - El año.
+             * @param {number} month - El mes (0-11).
+             * @returns {object} Un objeto con los días como clave y las asignaciones como valor.
+             */
+            function generateAssignmentsForMonth(year, month) {
+                const assignments = {};
+                const daysInMonth = new Date(year, month + 1, 0).getDate();
+
+                // 1. Barajar la lista de personas para aleatorizar el orden de inicio
+                let roster = [...people].sort(() => Math.random() - 0.5);
+                let rosterIndex = 0;
+
+                for (let day = 1; day <= daysInMonth; day++) {
+                    const date = new Date(year, month, day);
+                    const dayOfWeek = date.getDay(); // 0:Domingo, 1:Lunes, ..., 6:Sábado
+
+                    let rolesForToday = [];
+
+                    // Definir roles según el día de la semana
+                    if (dayOfWeek === 1 || dayOfWeek === 2 || dayOfWeek === 6) { // Lunes, Martes, Sábado
+                        rolesForToday = ['Sonido General', 'Cañonera'];
+                    } else if (dayOfWeek === 0) { // Domingo
+                        rolesForToday = ['Sonido General', 'Cañonera', 'Monitores', 'Cámara'];
+                    }
+
+                    if (rolesForToday.length > 0) {
+                        // 2. Barajar los roles del día para asegurar variedad
+                        rolesForToday.sort(() => Math.random() - 0.5);
+                        
+                        assignments[day] = [];
+                        
+                        rolesForToday.forEach(role => {
+                            // 3. Asignar persona del roster de forma secuencial
+                            const assignedPerson = roster[rosterIndex];
+                            assignments[day].push({ role: role, person: assignedPerson });
+                            
+                            // Mover al siguiente en la lista, volviendo al inicio si es necesario
+                            rosterIndex = (rosterIndex + 1) % roster.length;
+                        });
+                    }
+                }
+                return assignments;
+            }
+
+            /**
+             * Comprueba si una fecha es el día de hoy.
+             * @param {Date} date - La fecha a comprobar.
+             * @returns {boolean}
+             */
+            function isToday(date) {
+                const today = new Date();
+                return date.getDate() === today.getDate() &&
+                       date.getMonth() === today.getMonth() &&
+                       date.getFullYear() === today.getFullYear();
+            }
+
+            // --- EVENT LISTENERS ---
+
+            prevMonthBtn.addEventListener('click', () => {
+                currentDate.setMonth(currentDate.getMonth() - 1);
+                renderCalendar();
+            });
+
+            nextMonthBtn.addEventListener('click', () => {
+                currentDate.setMonth(currentDate.getMonth() + 1);
+                renderCalendar();
+            });
+            
+            refreshBtn.addEventListener('click', () => {
+                // No cambia el mes, solo vuelve a generar las asignaciones
+                renderCalendar();
+            });
+
+            // --- INICIALIZACIÓN ---
+            renderCalendar();
+        });
+    </script>
+</body>
+</html>
